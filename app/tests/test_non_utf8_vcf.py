@@ -1,5 +1,5 @@
 """A results VCF can hold bytes that are not UTF-8, because VEP copies them
-through unchanged. Here "à" is the Latin-1 byte 0xE0."""
+through unchanged. Here "à" is the Latin-1 byte 0xE0, which is read as U+FFFD."""
 
 import gzip
 import shutil
@@ -43,43 +43,43 @@ def _downloaded(text_stream) -> bytes:
     return gzip.decompress(b"".join(gzip_text_stream(text_stream)))
 
 
-def test_results_page_drops_non_utf8_bytes(latin1_vcf):
+def test_results_page_replaces_non_utf8_bytes(latin1_vcf):
     results = get_results_from_path(5, 1, FilePath(latin1_vcf))
 
-    assert [variant.name for variant in results.variants] == ["vari", "id_02"]
+    assert [variant.name for variant in results.variants] == ["vari\ufffd", "id_02"]
 
 
 @pytest.mark.parametrize("vcf", ["latin1_vcf", "latin1_plain_gzip_vcf"])
-def test_filtered_results_page_drops_non_utf8_bytes(vcf, request):
+def test_filtered_results_page_replaces_non_utf8_bytes(vcf, request):
     vcf_path = FilePath(request.getfixturevalue(vcf))
 
     results = get_results_from_path(5, 1, vcf_path, filters=MISSENSE_ONLY)
 
-    assert [variant.name for variant in results.variants] == ["vari"]
+    assert [variant.name for variant in results.variants] == ["vari\ufffd"]
 
 
-def test_bcftools_fallback_drops_non_utf8_bytes(latin1_vcf):
+def test_bcftools_fallback_replaces_non_utf8_bytes(latin1_vcf):
     if shutil.which("bcftools") is None:
         pytest.skip("bcftools is not installed")
     latin1_vcf.with_name(latin1_vcf.name + ".pageidx.json").unlink()
 
     results = get_results_from_path(5, 1, FilePath(latin1_vcf))
 
-    assert [variant.name for variant in results.variants] == ["vari", "id_02"]
+    assert [variant.name for variant in results.variants] == ["vari\ufffd", "id_02"]
 
 
-def test_filtered_vcf_download_drops_non_utf8_bytes(latin1_vcf):
+def test_filtered_vcf_download_replaces_non_utf8_bytes(latin1_vcf):
     downloaded = _downloaded(
         stream_filtered_vcf_text(FilePath(latin1_vcf), MISSENSE_ONLY)
     )
 
     assert (
         downloaded.decode().splitlines(keepends=True)
-        == VCF.replace("à", "").splitlines(keepends=True)[:-1]
+        == VCF.replace("à", "\ufffd").splitlines(keepends=True)[:-1]
     )
 
 
-def test_tsv_download_drops_non_utf8_bytes(latin1_vcf):
+def test_tsv_download_replaces_non_utf8_bytes(latin1_vcf):
     downloaded = _downloaded(stream_vep_tsv(FilePath(latin1_vcf)))
 
-    assert downloaded.decode().splitlines()[1].startswith("vari\t1:101\tC\t")
+    assert downloaded.decode().splitlines()[1].startswith("vari\ufffd\t1:101\tC\t")

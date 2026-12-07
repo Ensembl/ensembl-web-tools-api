@@ -41,7 +41,7 @@
         "name": "Phenotypes",
         "params": {
           "file": "{path}/Phenotypes.pm_{production_name}_116.gvf.gz",
-          "cols": "type&source&phenotype&id&external_id&risk_allele",
+          "cols": "type&source&phenotype&id&external_id&risk_allele&gencc_uuid",
           "exclude_sources": "HGMD-PUBLIC&COSMIC&ClinVar"
         }
       }

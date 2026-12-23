@@ -854,8 +854,8 @@ VARIATION_ENTRY = "Variation+NHGRI-EBI_GWAS_catalog+Atrial_fibrillation+rs699++A
 def test_phenotype_data_splits_entries_into_their_cols():
     # The Phenotypes plugin produces a single PHENOTYPES column: '&'-separated
     # entries, each '+'-separated into the fields named by the plugin's `cols`
-    # (type, source, phenotype, id, external_id, risk_allele). Absent trailing
-    # fields come back null.
+    # (type, source, phenotype, id, external_id, risk_allele, gencc_uuid).
+    # Absent trailing fields come back null.
     #
     # This plugin takes the entries that are about the *variant*; the Gene ones
     # are read by `phenotype_gene`, which files each under its own gene.
@@ -1040,6 +1040,88 @@ def test_phenotype_source_link_is_absent_when_its_id_is():
         index_map_for("Allele", "Gene", "PHENOTYPES"),
     )
     assert [p["source_url"] for p in result["phenotypes"]] == [None]
+
+
+GENCC_UUID = "GENCC_000102-HGNC_12730-MONDO_0044970-HP_0000007-GENCC_100001"
+
+
+def gene_phenotypes(column, gene="ENSG00000116874.12"):
+    result = run(
+        "phenotype_gene",
+        ["A", gene, column],
+        index_map_for("Allele", "Gene", "PHENOTYPES"),
+    )
+    return result["phenotypes"]
+
+
+def test_phenotype_gene_reads_the_gencc_uuid_and_links_by_its_hgnc_id():
+    column = f"Gene+GenCC+Mitochondrial_disease+ENSG00000116874+++{GENCC_UUID}"
+
+    assert gene_phenotypes(column) == [
+        {
+            "type": "Gene",
+            "source": "GenCC",
+            "phenotype": "Mitochondrial_disease",
+            "id": "ENSG00000116874",
+            "external_id": None,
+            "risk_allele": None,
+            "gencc_uuid": GENCC_UUID,
+            "hgnc_id": "12730",
+            "source_url": "https://thegencc.org/genes/HGNC:12730",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "entry, gencc_uuid",
+    [
+        ("Gene+GenCC+Mitochondrial_disease+ENSG00000116874+++", None),
+        ("Gene+GenCC+Mitochondrial_disease+ENSG00000116874+++GENCC_000102", "GENCC_000102"),
+        ("Gene+GenCC+Mitochondrial_disease+ENSG00000116874++", None),
+    ],
+)
+def test_a_gencc_entry_without_an_hgnc_id_gets_no_link(entry, gencc_uuid):
+    [phenotype] = gene_phenotypes(entry)
+
+    assert phenotype["gencc_uuid"] == gencc_uuid
+    assert phenotype["hgnc_id"] is None
+    assert phenotype["source_url"] is None
+
+
+def test_other_gene_sources_keep_their_links_beside_the_gencc_column():
+    column = (
+        "Gene+MIM_morbid+Parkinsonism-dystonia_3+ENSG00000116874+619738++"
+        "&Gene+Orphanet+Combined_oxidative_phosphorylation_defect+ENSG00000116874+572798++"
+        f"&Gene+GenCC+Mitochondrial_disease+ENSG00000116874+++{GENCC_UUID}"
+    )
+
+    links = {p["source"]: p["source_url"] for p in gene_phenotypes(column)}
+
+    assert links == {
+        "MIM_morbid": "https://omim.org/entry/619738",
+        "Orphanet": "https://www.orpha.net/en/disease/detail/572798",
+        "GenCC": "https://thegencc.org/genes/HGNC:12730",
+    }
+
+
+def test_phenotype_data_reads_entries_that_carry_the_gencc_column():
+    result = run(
+        "phenotype_data",
+        ["A", "Variation+NHGRI-EBI_GWAS_catalog+Atrial_fibrillation+rs699++A+"],
+        index_map_for("Allele", "PHENOTYPES"),
+    )
+
+    assert result["phenotypes"] == [
+        {
+            "type": "Variation",
+            "source": "NHGRI-EBI_GWAS_catalog",
+            "phenotype": "Atrial_fibrillation",
+            "id": "rs699",
+            "external_id": None,
+            "risk_allele": "A",
+            "source_url": "https://www.ebi.ac.uk/gwas/variants/rs699",
+        }
+    ]
 
 
 def test_phenotype_data_leaves_clinvar_associations_alone():

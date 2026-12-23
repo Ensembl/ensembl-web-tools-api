@@ -162,8 +162,9 @@ async def vep_status(request: Request, submission_id: str):
             submission_id=submission_id, status=workflow_status
         )
         if submission_status.status == VepStatus.failed:
-            logging.error(
-                f"VEP submission f{submission_id} failed: f{workflow_status['workflow']['errorMessage'] or workflow_status['workflow']['errorReport']}")
+            workflow = workflow_status.get("workflow", {})
+            error = workflow.get("errorMessage") or workflow.get("errorReport") or "Unknown error"
+            logging.error("VEP submission %s failed: %s", submission_id, error)
         return JSONResponse(
             content=submission_status.model_dump(),
             headers={"Cache-Control": "no-store"},
